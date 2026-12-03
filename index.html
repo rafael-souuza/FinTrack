@@ -108,7 +108,19 @@ let cats={};items.forEach(e=>cats[e.category]=(cats[e.category]||0)+e.amount/e.i
 $('expenseRows').innerHTML=items.length?items.map(e=>{let end=addMonths(e.date,e.installments-1);return `<tr><td><strong>${esc(e.description)}</strong><div class="small muted">${esc(e.payment)}${e.notes?' · '+esc(e.notes):''}</div></td><td><span class="tag">${esc(e.category)}</span></td><td>${e.part}/${e.installments}</td><td>${money(e.amount/e.installments)}</td><td>${fmtDate(end)}</td><td><span class="tag">${e.paid?'Pago':'Pendente'}</span></td><td><button class="iconbtn" title="Excluir despesa" onclick="removeExpense('${e.id}')">✕</button></td></tr>`}).join(''):'<tr><td colspan="7" class="empty">Nenhuma despesa cadastrada neste mês.</td></tr>';
 let rp=db.reserveGoal?Math.min(100,db.reserve/db.reserveGoal*100):0;$('reserveProgress').style.width=rp+'%';$('reserveProgressText').textContent=db.reserveGoal?money(db.reserve)+' de '+money(db.reserveGoal)+' ('+rp.toFixed(1)+'%)':'Defina uma meta para acompanhar sua reserva.';renderForecast();calc();if($('dashboardView')&&!$('dashboardView').classList.contains('hidden'))renderDashboard();}
 function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
-function parseBRL(value){let s=String(value??'').trim().replace(/R\$/gi,'').replace(/\s/g,'');if(!s)return NaN;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');const n=Number(s);return Number.isFinite(n)?Math.round((n+Number.EPSILON)*100)/100:NaN}
+function parseBRL(value){
+  let s=String(value??'').trim();
+  if(!s)return NaN;
+  s=s.replace(/R\$/gi,'').replace(/\s/g,'').replace(/[^\d,.-]/g,'');
+  if(!s)return NaN;
+  if(s.includes(',')){
+    s=s.replace(/\./g,'').replace(',','.');
+  }else if(/^\d{1,3}(\.\d{3})+$/.test(s)){
+    s=s.replace(/\./g,'');
+  }
+  const n=Number(s);
+  return Number.isFinite(n)?Math.round((n+Number.EPSILON)*100)/100:NaN;
+}
 function loadFinance(){['salary','otherIncome','reserve','reserveGoal'].forEach(k=>$(k).value=db[k]||'')};function renderForecast(){let m=$('forecastMonth').value||monthNow(), due=db.expenses.map(e=>({...e,part:installment(e,m)})).filter(e=>e.part), sum=due.reduce((s,e)=>s+e.amount/e.installments,0);$('forecastTotal').textContent=money(sum);$('forecastDesc').textContent=due.length+' parcelas previstas em '+new Date(m+'-15T12:00:00').toLocaleDateString('pt-BR',{month:'long',year:'numeric'});let inc=Number(db.salary)+Number(db.otherIncome);$('forecastProgress').style.width=(inc?Math.min(100,sum/inc*100):0)+'%'}
 function calc(){let net=Number($('calcIncome').value)-Number($('calcExpense').value), save=net*Number($('calcPercent').value)/100, months=Math.max(1,Number($('calcMonths').value)||1);$('calcResult').textContent=money(save*months);$('calcDetail').textContent=money(save)+' por mês · '+months+' meses · saldo mensal após despesas: '+money(net)}
 $('saveFinance').onclick=()=>{['salary','otherIncome','reserve','reserveGoal'].forEach(k=>db[k]=Math.max(0,Number($(k).value)||0));save();render();renderDashboard();alert('Dados financeiros salvos.')};$('expenseForm').onsubmit=e=>{e.preventDefault();const amount=parseBRL($('amount').value);if(!Number.isFinite(amount)||amount<=0){$('amount').setCustomValidity('Informe um valor válido, como 395 ou 395,00.');$('amount').reportValidity();return}$('amount').setCustomValidity('');let item={id:crypto.randomUUID(),description:$('description').value.trim(),amount,category:$('category').value,date:$('date').value,installments:Math.max(1,Math.min(240,Number($('installments').value)||1)),paid:$('paid').value==='true',payment:$('payment').value,notes:$('notes').value.trim()};if(!item.description||!item.date)return;db.expenses.push(item);save();e.target.reset();$('date').value=new Date().toISOString().slice(0,10);$('installments').value=1;render()};$('amount').addEventListener('input',()=>$('amount').setCustomValidity(''));window.removeExpense=id=>{if(confirm('Excluir esta despesa e todas as parcelas dela?')){db.expenses=db.expenses.filter(e=>e.id!==id);save();render()}};
